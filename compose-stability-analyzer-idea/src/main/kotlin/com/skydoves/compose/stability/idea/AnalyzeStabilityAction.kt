@@ -17,6 +17,7 @@ package com.skydoves.compose.stability.idea
 
 import com.intellij.notification.NotificationGroupManager
 import com.intellij.notification.NotificationType
+import com.intellij.openapi.actionSystem.ActionUpdateThread
 import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.CommonDataKeys
@@ -30,6 +31,8 @@ import org.jetbrains.kotlin.psi.KtNamedFunction
  * Action to analyze all composable functions in the current file.
  */
 public class AnalyzeStabilityAction : AnAction() {
+
+  override fun getActionUpdateThread(): ActionUpdateThread = ActionUpdateThread.BGT
 
   override fun actionPerformed(e: AnActionEvent) {
     val project = e.project ?: return
