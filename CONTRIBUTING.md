@@ -52,7 +52,7 @@ The sample app resolves the Gradle plugin from Maven Local (it shadows Maven Cen
 - **The logcat output format** (`stability-runtime` loggers): it is a wire protocol parsed by the IDE plugin's `LogcatParser`. Header lines may only gain *trailing* optional tokens; changing or reordering existing tokens breaks older IDE/runtime combinations.
 - **Stability inference** (`stability-compiler` / IDE plugin): the compiler's and the IDE's inference must stay in sync, including the known-stable type lists.
 - **AGP types in `stability-gradle`**: AGP is `compileOnly` and its types may only be referenced inside `AndroidStabilityTaskRegistrar`, so projects without AGP keep working.
-- **Versions**: `gradle.properties` `VERSION_NAME`, the `VERSION` constant in `StabilityAnalyzerGradlePlugin`, `gradle/libs.versions.toml`, and the IDE plugin's version/runtime dependency must move together.
+- **Versions**: `gradle.properties` `VERSION_NAME`, `gradle/libs.versions.toml`, and the IDE plugin's version/runtime dependency must move together. The Gradle plugin derives the compiler and runtime coordinates from `GROUP`, `VERSION_NAME` and each module's `POM_ARTIFACT_ID`; `PluginCoordinatesTest` checks them.
 
 ## Code Reviews
 
