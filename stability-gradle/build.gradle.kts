@@ -31,8 +31,13 @@ kotlin {
 }
 
 pluginDevKit {
-  compilerPlugin(project(":stability-compiler"))
-  companionLibrary(project(":stability-runtime"))
+  // Coordinates, not project(":..."): DevKit names a project dependency after the Gradle project
+  // (stability-compiler), but the modules publish under their POM_ARTIFACT_ID
+  // (compose-stability-compiler), so consumers could not resolve what the plugin requested. The
+  // project overload of companionLibrary also wires :stability-runtime:installForFunctionalTest,
+  // which does not exist. PluginCoordinatesTest keeps these in sync with gradle.properties.
+  compilerPlugin("$group:compose-stability-compiler:$version")
+  companionLibrary("$group:compose-stability-runtime:$version")
   pluginPackage = "com.skydoves.compose.stability.compiler"
 }
 

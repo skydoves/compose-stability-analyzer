@@ -109,7 +109,8 @@ jobs:
         run: chmod +x gradlew
 
       - name: Build stability-gradle
-        run: ./gradlew :stability-gradle:build --no-daemon --stacktrace
+        # build runs the DevKit functional-test install, which publishes and therefore signs.
+        run: ./gradlew :stability-gradle:build --no-daemon --stacktrace -PRELEASE_SIGNING_ENABLED=false
 
       - name: Run stability-gradle tests
         run: ./gradlew :stability-gradle:test --no-daemon --stacktrace
