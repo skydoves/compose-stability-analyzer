@@ -136,9 +136,10 @@ reviews:
         (2) LAZY CONFIGURATION — use Provider/TaskProvider/configureEach; no eager task
         realization or .get() at configuration time outside providers. The repo relies on
         org.gradle.configureondemand, so avoid cross-project coupling at configuration time.
-        (3) VERSION PIN — the hardcoded VERSION constant must equal gradle.properties
-        VERSION_NAME; flag any bump that touches one but not the other (and the
-        compose-stability-analyzer entry in gradle/libs.versions.toml used by the sample app).
+        (3) VERSION PIN — the compiler and runtime coordinates in stability-gradle's
+        pluginDevKit block must be the published ones (GROUP, VERSION_NAME, each module's
+        POM_ARTIFACT_ID), as PluginCoordinatesTest checks; flag a version bump that misses the
+        compose-stability-analyzer entry in gradle/libs.versions.toml used by the sample app.
         (4) OPTION KEYS — SubpluginOption keys must exactly match the compiler plugin's
         CommandLineProcessor option names.
         (5) BASELINE COMPAT — .stability file format changes must keep stabilityCheck able to
@@ -215,8 +216,7 @@ reviews:
         EXACT same Kotlin version, so a Kotlin bump implies compiler-API review across
         stability-compiler, a version-map update in README/docs, and usually a library version
         bump. The compose-stability-analyzer version here is what the sample app resolves —
-        it must stay consistent with gradle.properties VERSION_NAME and the Gradle plugin's
-        VERSION constant.
+        it must stay consistent with gradle.properties VERSION_NAME.
 
     - path: "build-logic/**"
       instructions: >-
