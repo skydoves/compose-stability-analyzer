@@ -298,7 +298,7 @@ This is incredibly useful for:
 First, add the plugin to the `[plugins]` section of your `libs.versions.toml` file:
 
 ```toml
-stability-analyzer = { id = "com.github.skydoves.compose.stability.analyzer", version = "0.15.0" }
+stability-analyzer = { id = "com.github.skydoves.compose.stability.analyzer", version = "0.16.0" }
 ```
 
 Then, apply it to your root `build.gradle.kts` with `apply false`:
@@ -322,6 +322,7 @@ It’s **strongly recommended to use the exact same Kotlin version** as this lib
 
 | Stability Analyzer | Kotlin |
 |--------------------|-------------|
+| 0.16.0             | 2.5.0  |
 | 0.15.0             | 2.4.20 |
 | 0.14.0             | 2.4.20 |
 | 0.13.0             | 2.4.10 |

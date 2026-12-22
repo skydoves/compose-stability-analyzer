@@ -2,6 +2,17 @@
 
 All notable changes to the IntelliJ IDEA plugin will be documented in this file.
 
+## [0.16.0] - 2026-12-22
+
+### Fixed
+
+- **No more "'psi.File' is requested on EDT" errors on 2026.3.** "Analyze Compose Stability" read the open file in its menu update without declaring a background update, which 2026.3 reports as an internal error whenever the Code menu or Find Action is shown. (#221)
+- **The Stability Explorer places composables declared inside classes, objects and functions correctly.** It derived the package from the compiler's qualified name, so a composable inside `SingleActivity` appeared under a package named `...SingleActivity`, and member properties and local composables were listed as `Unknown.kt`. The package and file now come from the declaration itself. (#67)
+
+### Changed
+
+- **Updated to Kotlin 2.5.0.**
+
 ## [0.15.0] - 2026-09-23
 
 ### Fixed

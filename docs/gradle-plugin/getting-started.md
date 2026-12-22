@@ -45,6 +45,7 @@ The Compose Stability Analyzer compiler plugin is tightly coupled to the Kotlin 
 
 | Stability Analyzer | Kotlin |
 |--------------------|--------|
+| 0.16.0             | 2.5.0  |
 | 0.15.0             | 2.4.20 |
 | 0.14.0             | 2.4.20 |
 

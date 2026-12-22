@@ -5,6 +5,27 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.16.0] - 2026-12-22
+
+### Changed
+
+- **Built for Kotlin 2.5.0.** The compiler plugin has to run on the exact Kotlin version it was built against, so projects on Kotlin 2.4.20 stay on 0.15.0. Stability verdicts are unchanged: the sample app's baselines re-dump byte for byte, and the compiler test dumps are identical. (#225)
+- **The runtime is no longer published for `macosX64`.** Kotlin 2.5.0 removed the target, so no Kotlin 2.5.0 project can build for it either.
+- **The Gradle plugin needs Gradle to run on JDK 17 or newer.** The plugins are now built with the Kotlin Compiler Plugin DevKit (#224), whose Gradle runtime targets Java 17. Gradle 9 already requires JDK 17. Its classes keep Kotlin 2.0 metadata, so a `buildSrc` or `build-logic` convention plugin that references them still compiles on Gradle 8.14.
+- **The analyzer declares that it runs before the Compose compiler** with `-Xcompiler-plugin-order`. It always analysed IR as declared, but the order used to follow the compiler plugin classpath, which nothing pinned.
+
+### Fixed
+
+- **`unstableOnly` works on its own.** `stabilityCheck` reported every composable the dump had left out of the baseline as a new one, and re-dumping left them out again, so the check could not pass unless `ignoreNonRegressiveChanges` was also set. The check now applies the same filter as the dump. The 0.15.0 warning about that pairing is gone, and `StabilityDumpTask.ignoreNonRegressiveChanges` is deprecated and no longer read. (#223)
+- **Overloads of a composable are checked individually.** Both sides of the comparison were keyed by qualified name, so overloads overwrote each other and only the last one was ever compared: a regression in any other overload passed `stabilityCheck`, and an `unstableOnly` baseline that kept a different overload could not pass at all. Overloads are now matched by their parameter names, and by their full signature when only the parameter types differ. Overloads that differ only in their extension receiver still collapse into one, because the report does not record the receiver.
+- **An `unstableOnly` module without stability issues keeps its baseline.** The dump deleted the empty baseline, so `stabilityCheck` skipped the module as never dumped and a later regression in it was never reported. It now writes a baseline without entries.
+- **Value-returning composables are left out of `unstableOnly` baselines** unless a parameter is unstable. A composable that returns a value never gets a restart group, so it is always `restartable: false` and `skippable: false`, and every `remember*`-style helper was recorded as an issue with nothing to fix. The full dump is unchanged. (#205)
+- **Resolving the stability tasks' dependencies no longer realizes every task in the project.** A third-party task whose creation action throws failed the build from our task, for example AGP 9.5.0-alpha06's `generate<Variant>ComposePreviewRunfiles` when unit tests are disabled. (#217)
+
+### Migration
+
+Existing baselines keep passing `stabilityCheck`. If you use `unstableOnly`, run `./gradlew stabilityDump` once and commit the result: value-returning composables without an unstable parameter drop out, and a module without issues gets a baseline file again, which turns its check back on. If you set `ignoreNonRegressiveChanges` only so that `unstableOnly` could pass, you can remove it.
+
 ## [0.15.0] - 2026-09-23
 
 ### Fixed
