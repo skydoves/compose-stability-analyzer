@@ -76,9 +76,6 @@ internal class AndroidStabilityTaskRegistrar : StabilityTaskRegistrar() {
           },
         )
         unstableOnly.set(extension.stabilityValidation.unstableOnly)
-        ignoreNonRegressiveChanges.set(
-          extension.stabilityValidation.ignoreNonRegressiveChanges,
-        )
       }
 
       // Register stability check task
@@ -98,6 +95,7 @@ internal class AndroidStabilityTaskRegistrar : StabilityTaskRegistrar() {
         stabilityFileSuffix.set(variant.name)
         ignoreNonRegressiveChanges.set(extension.stabilityValidation.ignoreNonRegressiveChanges)
         allowMissingBaseline.set(extension.stabilityValidation.allowMissingBaseline)
+        unstableOnly.set(extension.stabilityValidation.unstableOnly)
         stabilityConfigurationFiles.set(
           project.provider {
             extension.resolvedStabilityConfigurationFiles()

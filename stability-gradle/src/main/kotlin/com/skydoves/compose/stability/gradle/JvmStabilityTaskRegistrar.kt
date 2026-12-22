@@ -43,9 +43,6 @@ internal class JvmStabilityTaskRegistrar : StabilityTaskRegistrar() {
         },
       )
       unstableOnly.set(extension.stabilityValidation.unstableOnly)
-      ignoreNonRegressiveChanges.set(
-        extension.stabilityValidation.ignoreNonRegressiveChanges,
-      )
     }
 
     // Register stability check task
@@ -66,6 +63,7 @@ internal class JvmStabilityTaskRegistrar : StabilityTaskRegistrar() {
       quietCheck.set(extension.stabilityValidation.quietCheck)
       ignoreNonRegressiveChanges.set(extension.stabilityValidation.ignoreNonRegressiveChanges)
       allowMissingBaseline.set(extension.stabilityValidation.allowMissingBaseline)
+      unstableOnly.set(extension.stabilityValidation.unstableOnly)
       stabilityConfigurationFiles.set(
         project.provider {
           extension.resolvedStabilityConfigurationFiles()

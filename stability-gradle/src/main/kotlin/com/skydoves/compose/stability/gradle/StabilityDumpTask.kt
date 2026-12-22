@@ -90,12 +90,11 @@ public abstract class StabilityDumpTask : DefaultTask() {
   public abstract val unstableOnly: Property<Boolean>
 
   /**
-   * Mirrors `stabilityValidation.ignoreNonRegressiveChanges` so the dump can warn when
-   * [unstableOnly] drops entries that `stabilityCheck` would then report as new composables.
-   *
-   * `@Internal`, not `@Input`: it only decides whether a warning is printed and cannot change the
-   * baseline this task writes, so it must not make the task out of date.
+   * No longer read. It only fed a warning that [unstableOnly] needed `ignoreNonRegressiveChanges`,
+   * which stopped being true once `stabilityCheck` applied the same filter (issue #223). Kept so
+   * builds that configure it keep compiling.
    */
+  @Deprecated("No longer used. unstableOnly baselines compare clean without it.")
   @get:Internal
   public abstract val ignoreNonRegressiveChanges: Property<Boolean>
 
@@ -143,11 +142,6 @@ public abstract class StabilityDumpTask : DefaultTask() {
       resolved
     }
     writeStabilityFile(outputFile, finalEntries)
-
-    unstableOnlyWarning(
-      droppedCount = resolved.size - finalEntries.size,
-      ignoreNonRegressiveChanges = ignoreNonRegressiveChanges.getOrElse(false),
-    )?.let { logger.warn(it) }
 
     logger.lifecycle("Stability file written to: ${outputFile.absolutePath}")
   }

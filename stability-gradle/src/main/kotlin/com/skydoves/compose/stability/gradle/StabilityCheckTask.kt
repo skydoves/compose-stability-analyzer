@@ -97,6 +97,13 @@ public abstract class StabilityCheckTask : DefaultTask() {
   @get:Input
   public abstract val allowMissingBaseline: Property<Boolean>
 
+  /**
+   * Mirrors `stabilityValidation.unstableOnly`: the baseline only records composables with a
+   * stability issue, so the check must not report the others as new.
+   */
+  @get:Input
+  public abstract val unstableOnly: Property<Boolean>
+
   @get:InputFiles
   @get:Optional
   @get:PathSensitive(PathSensitivity.RELATIVE)
@@ -105,6 +112,7 @@ public abstract class StabilityCheckTask : DefaultTask() {
   init {
     group = "verification"
     description = "Check composable stability against reference file"
+    unstableOnly.convention(false)
   }
 
   @TaskAction
@@ -167,6 +175,7 @@ public abstract class StabilityCheckTask : DefaultTask() {
         referenceStability,
         ignoreNonRegressiveChanges.get(),
         stabilityConfigurationMatchers,
+        unstableOnly.get(),
       )
 
     if (differences.isNotEmpty()) {

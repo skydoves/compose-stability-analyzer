@@ -18,8 +18,6 @@ package com.skydoves.compose.stability.gradle
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -152,25 +150,94 @@ class StabilityDumpFilterTest {
   }
 
   @Test
-  fun testWarning_firesOnlyWhenTheCombinationActuallyBreaks() {
-    // Dropping entries without ignoreNonRegressiveChanges is the other permanent-failure door:
-    // compareStability reports every entry missing from the reference, unstable or not.
-    assertNotNull(unstableOnlyWarning(droppedCount = 3, ignoreNonRegressiveChanges = false))
+  fun testFilter_dropsComposableTheConfigurationMakesSkippable() {
+    // The check sees the raw compiler entry (skippable = false), the dump sees it after the
+    // configuration rescued it (skippable = true). Both must agree it is not an issue, or the dump
+    // drops it and the check reports it as new.
+    val raw = entry(
+      "com.example.Rescued",
+      skippable = false,
+      params = listOf(ParameterInfo("model", "com.example.Model", "UNSTABLE")),
+    )
 
-    // Correctly paired, or nothing dropped, means nothing to warn about.
-    assertNull(unstableOnlyWarning(droppedCount = 3, ignoreNonRegressiveChanges = true))
-    assertNull(unstableOnlyWarning(droppedCount = 0, ignoreNonRegressiveChanges = false))
-    assertNull(unstableOnlyWarning(droppedCount = 0, ignoreNonRegressiveChanges = true))
+    assertTrue(raw.isStabilityIssue(emptyList()))
+    assertFalse(raw.isStabilityIssue(listOf(FqNameMatcher("com.example.Model"))))
   }
 
   @Test
-  fun testWarning_namesBothOptionsAndTheCount() {
-    val message = unstableOnlyWarning(droppedCount = 296, ignoreNonRegressiveChanges = false)
-    assertNotNull(message)
-    // A warning that does not name the remedy just tells the user their build is broken.
-    assertTrue(message.contains("296"), message)
-    assertTrue(message.contains("ignoreNonRegressiveChanges"), message)
-    assertTrue(message.contains("unstableOnly"), message)
+  fun testCheck_unstableOnlyBaselineComparesCleanWithoutIgnoreNonRegressiveChanges() {
+    // Issue #223: `unstableOnly` alone. The check has to skip what the dump left out, otherwise
+    // every stable composable reads as new and re-dumping drops it again.
+    val all = listOf(
+      entry(
+        "com.example.Greeting",
+        params = listOf(ParameterInfo("name", "kotlin.String", "STABLE")),
+      ),
+      entry("com.example.Parameterless"),
+      entry(
+        "com.example.SkippableButUnstable",
+        params = listOf(ParameterInfo("value", "com.example.Mutable", "UNSTABLE")),
+      ),
+      entry("com.example.NonRestartable", skippable = false, restartable = false),
+    )
+    val current = all.associateBy { it.qualifiedName }
+    val baseline = all.filter { it.isStabilityIssue(emptyList()) }.associateBy { it.qualifiedName }
+
+    assertEquals(2, baseline.size)
+    assertEquals(
+      emptyList(),
+      compareStability(current, baseline, ignoreNonRegressiveChanges = false, unstableOnly = true),
+    )
+    // Control: without the check-side filter the same baseline fails on the dropped entries.
+    assertEquals(
+      setOf("com.example.Greeting", "com.example.Parameterless"),
+      compareStability(current, baseline, ignoreNonRegressiveChanges = false)
+        .map { (it as StabilityDifference.NewFunction).name }
+        .toSet(),
+    )
+  }
+
+  @Test
+  fun testCheck_unstableOnlyStillReportsANewlyUnstableComposable() {
+    val current = mapOf(
+      "com.example.Greeting" to entry(
+        "com.example.Greeting",
+        params = listOf(ParameterInfo("name", "com.example.Mutable", "UNSTABLE")),
+      ),
+    )
+
+    listOf(false, true).forEach { ignoreNonRegressiveChanges ->
+      val differences = compareStability(
+        current,
+        reference = emptyMap(),
+        ignoreNonRegressiveChanges = ignoreNonRegressiveChanges,
+        unstableOnly = true,
+      )
+      assertEquals(1, differences.size, "ignoreNonRegressiveChanges=$ignoreNonRegressiveChanges")
+      assertTrue(differences[0] is StabilityDifference.NewFunction)
+    }
+  }
+
+  @Test
+  fun testCheck_unstableOnlyReportsABaselinedComposableThatBecameStable() {
+    // An entry the baseline recorded is still compared, so fixing it is reported as an improvement
+    // (and accepted by re-dumping) instead of silently going stale.
+    val before = entry(
+      "com.example.Card",
+      params = listOf(ParameterInfo("user", "com.example.User", "UNSTABLE")),
+    )
+    val after = before.copy(
+      parameters = listOf(ParameterInfo("user", "com.example.User", "STABLE")),
+    )
+
+    val differences = compareStability(
+      current = mapOf(after.qualifiedName to after),
+      reference = mapOf(before.qualifiedName to before),
+      unstableOnly = true,
+    )
+
+    assertEquals(1, differences.size)
+    assertTrue(differences[0] is StabilityDifference.ParameterStabilityChanged)
   }
 
   private fun entry(

@@ -1,0 +1,127 @@
+/*
+ * Designed and developed by 2025 skydoves (Jaewoong Eum)
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.skydoves.compose.stability.gradle
+
+import org.gradle.api.GradleException
+import org.gradle.api.Project
+import org.gradle.api.internal.project.ProjectInternal
+import org.gradle.testfixtures.ProjectBuilder
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+
+/**
+ * Runs the registered `stabilityDump` and `stabilityCheck` tasks against the same compiler output
+ * with `unstableOnly` enabled, so the registrar wiring is covered and not just `compareStability`.
+ */
+class UnstableOnlyRoundTripTest {
+
+  @Test
+  fun checkPassesAgainstTheBaselineItWasDumpedFrom() {
+    // The configuration from issue #223, without ignoreNonRegressiveChanges.
+    val project = project()
+    writeCompilerOutput(
+      project,
+      composable("com.example.Greeting", param("name", "kotlin.String", "STABLE")),
+      composable("com.example.Card", param("user", "com.example.User", "UNSTABLE")),
+    )
+
+    dump(project)
+    assertEquals(
+      listOf("com.example.Card("),
+      baselineSignatures(project),
+      "the baseline should only record the composable with a stability issue",
+    )
+
+    check(project)
+  }
+
+  @Test
+  fun checkStillFailsWhenAStableComposableBecomesUnstable() {
+    val project = project()
+    writeCompilerOutput(
+      project,
+      composable("com.example.Greeting", param("name", "kotlin.String", "STABLE")),
+      composable("com.example.Card", param("user", "com.example.User", "UNSTABLE")),
+    )
+    dump(project)
+
+    writeCompilerOutput(
+      project,
+      composable("com.example.Greeting", param("name", "com.example.Mutable", "UNSTABLE")),
+      composable("com.example.Card", param("user", "com.example.User", "UNSTABLE")),
+    )
+
+    val failure = assertFailsWith<GradleException> { check(project) }
+    assertTrue(failure.message!!.contains("+ com.example.Greeting"), failure.message)
+  }
+
+  private fun project(): Project {
+    val project = ProjectBuilder.builder().build()
+    project.plugins.apply("org.jetbrains.kotlin.jvm")
+    project.plugins.apply("com.github.skydoves.compose.stability.analyzer")
+    project.extensions.getByType(StabilityAnalyzerExtension::class.java).stabilityValidation.apply {
+      unstableOnly.set(true)
+      allowMissingBaseline.set(true)
+    }
+    (project as ProjectInternal).evaluate()
+    return project
+  }
+
+  private fun dump(project: Project) {
+    (project.tasks.getByName("stabilityDump") as StabilityDumpTask).dump()
+  }
+
+  private fun check(project: Project) {
+    (project.tasks.getByName("stabilityCheck") as StabilityCheckTask).check()
+  }
+
+  private fun baselineSignatures(project: Project): List<String> =
+    project.file("stability/${project.name}.stability").readLines()
+      .filter { it.startsWith("public fun ") }
+      .map { it.removePrefix("public fun ").substringBefore("(") + "(" }
+
+  private fun writeCompilerOutput(project: Project, vararg composables: String) {
+    val file = project.layout.buildDirectory
+      .file("stability/compileKotlin/stability-info.json").get().asFile
+    file.parentFile.mkdirs()
+    file.writeText(
+      """
+      {
+        "composables": [
+          ${composables.joinToString(",\n")}
+        ]
+      }
+      """.trimIndent(),
+    )
+  }
+
+  private fun composable(qualifiedName: String, vararg params: String): String = """
+    {
+      "qualifiedName": "$qualifiedName",
+      "simpleName": "${qualifiedName.substringAfterLast(".")}",
+      "visibility": "public",
+      "skippable": true,
+      "restartable": true,
+      "returnType": "kotlin.Unit",
+      "parameters": [${params.joinToString(",")}]
+    }
+  """.trimIndent()
+
+  private fun param(name: String, type: String, stability: String): String =
+    """{ "name": "$name", "type": "$type", "stability": "$stability", "reason": "test" }"""
+}

@@ -20,15 +20,23 @@ internal fun compareStability(
   reference: Map<String, StabilityEntry>,
   ignoreNonRegressiveChanges: Boolean = false,
   forceStableTypes: List<FqNameMatcher> = emptyList(),
+  unstableOnly: Boolean = false,
 ): List<StabilityDifference> {
   val differences = mutableListOf<StabilityDifference>()
+
+  // An `unstableOnly` baseline never records a composable without a stability issue, so such a
+  // composable being absent from it is not news. Without this, the check reported every one of them
+  // as new and `stabilityDump` dropped them again, so the gate could never go green (issue #223).
+  val newFunctions = current.keys.subtract(reference.keys).filter { functionName ->
+    !unstableOnly || current.getValue(functionName).isStabilityIssue(forceStableTypes)
+  }
 
   // Check for new functions. Under ignoreNonRegressiveChanges, a new composable is a regression
   // only if it introduces an unstable parameter. Being non-restartable or opting out of skipping
   // (@NonSkippableComposable) with all-stable parameters is not a regression, so it must not use the
   // skippability-oriented isStable() here, which would wrongly report those stable composables
   // (issue #192).
-  current.keys.subtract(reference.keys).forEach { functionName ->
+  newFunctions.forEach { functionName ->
     if (!ignoreNonRegressiveChanges ||
       current.getValue(functionName).hasUnstableParameter(forceStableTypes)
     ) {
@@ -147,50 +155,16 @@ private fun StabilityEntry.isStable(forceStableTypes: List<FqNameMatcher>): Bool
 
 /**
  * Whether the entry is a stability issue worth recording in an `unstableOnly` baseline: it either
- * introduces an unstable parameter, or the compiler could not make it skippable or restartable.
+ * introduces an unstable parameter, or the compiler could not make it skippable or restartable
+ * (issue #128).
  *
- * This is the union issue #128 asked for ("only baseline composables that are considered UNSTABLE,
- * or not restartable or skippable"). It is deliberately a *superset* of [hasUnstableParameter], the
- * predicate `compareStability` uses to decide whether a *new* composable is a regression under
- * `ignoreNonRegressiveChanges`: it also keeps entries that are merely non-skippable or
- * non-restartable, which the check does not report as new-composable regressions.
- *
- * Being a superset is what makes an `unstableOnly` baseline usable. Filtering by a *narrower*
- * predicate than the check reports on makes it unusable: an entry the dump drops but the check
- * would flag comes back as a new unstable composable on every run, and `stabilityDump` cannot
- * accept it because it drops the entry again. Every entry this predicate drops is stable,
- * skippable and restartable, so [hasUnstableParameter] is false for it and the check stays quiet.
- *
- * That round-trip property holds under `ignoreNonRegressiveChanges`, which is how issue #128
- * describes using the option. With it disabled, `compareStability` reports *every* entry missing
- * from the reference as a new composable, so no filtered baseline of any shape can compare clean
- * against the code it was dumped from.
+ * `stabilityDump` applies it to entries the stability configuration already resolved, and
+ * `compareStability` applies it to the raw compiler entries. Skippability goes through [isStable]
+ * rather than the raw `skippable` flag so both sides agree on a composable the configuration
+ * rescues: otherwise the dump drops it and the check reports it as new.
  */
 internal fun StabilityEntry.isStabilityIssue(forceStableTypes: List<FqNameMatcher>): Boolean =
-  hasUnstableParameter(forceStableTypes) || !skippable || !restartable
-
-/**
- * The warning `stabilityDump` prints when `unstableOnly` actually dropped entries while
- * `ignoreNonRegressiveChanges` is off, or null when the combination is fine.
- *
- * [isStabilityIssue] fixes the case where the dump dropped an entry the check would report as a
- * *new unstable* composable. It cannot fix the other door: with `ignoreNonRegressiveChanges` off,
- * `compareStability` reports **every** entry missing from the reference, unstable or not, so any
- * filtered baseline fails against the code it was dumped from and `stabilityDump` cannot accept
- * the failure because it drops the same entries again.
- *
- * Nothing rejects that combination, because it is harmless when the filter happens to drop nothing,
- * and failing the build would break those projects. So it warns only once entries were actually
- * dropped, which is exactly when the next `stabilityCheck` will fail.
- */
-internal fun unstableOnlyWarning(droppedCount: Int, ignoreNonRegressiveChanges: Boolean): String? {
-  if (droppedCount <= 0 || ignoreNonRegressiveChanges) return null
-  return "composeStabilityAnalyzer: unstableOnly left $droppedCount stable composable(s) out of " +
-    "the baseline, but ignoreNonRegressiveChanges is false, so stabilityCheck will report every " +
-    "one of them as a new composable and fail. Set " +
-    "stabilityValidation.ignoreNonRegressiveChanges.set(true) to use unstableOnly, or set " +
-    "unstableOnly.set(false) to write a complete baseline."
-}
+  hasUnstableParameter(forceStableTypes) || !isStable(forceStableTypes) || !restartable
 
 /**
  * Whether the composable has at least one unstable parameter, i.e. it introduces instability. This
