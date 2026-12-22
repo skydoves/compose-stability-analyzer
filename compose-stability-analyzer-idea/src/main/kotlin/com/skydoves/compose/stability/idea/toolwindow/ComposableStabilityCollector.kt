@@ -32,8 +32,12 @@ import org.jetbrains.kotlin.idea.stubindex.KotlinFunctionShortNameIndex
 import org.jetbrains.kotlin.idea.stubindex.KotlinPropertyShortNameIndex
 import org.jetbrains.kotlin.idea.stubindex.KotlinTopLevelFunctionFqnNameIndex
 import org.jetbrains.kotlin.idea.stubindex.KotlinTopLevelPropertyFqnNameIndex
+import org.jetbrains.kotlin.psi.KtClassOrObject
+import org.jetbrains.kotlin.psi.KtElement
+import org.jetbrains.kotlin.psi.KtFunctionLiteral
 import org.jetbrains.kotlin.psi.KtNamedDeclaration
 import org.jetbrains.kotlin.psi.KtNamedFunction
+import org.jetbrains.kotlin.psi.KtProperty
 import java.io.File
 
 /**
@@ -141,7 +145,8 @@ public class ComposableStabilityCollector(private val project: Project) {
             )
           }
         } catch (e: Exception) {
-          // Skip modules that fail to parse
+          if (e is ControlFlowException) throw e
+          log.warn("Skipping ${module.name}: cannot read ${jsonFile.path}", e)
         }
       }
     }
@@ -186,31 +191,57 @@ private fun findDeclaration(
   project: Project,
   qualifiedName: String,
   simpleName: String,
-): KtNamedDeclaration? {
-  val scope = GlobalSearchScope.projectScope(project)
-  return KotlinTopLevelFunctionFqnNameIndex.get(qualifiedName, project, scope).firstOrNull()
-    ?: KotlinTopLevelPropertyFqnNameIndex.get(qualifiedName, project, scope).firstOrNull()
-    // Members of a class or object, such as a composable declared inside an Activity.
-    ?: KotlinFunctionShortNameIndex.get(simpleName, project, scope)
-      .firstOrNull { it.fqName?.asString() == qualifiedName }
-    ?: KotlinPropertyShortNameIndex.get(simpleName, project, scope)
-      .firstOrNull { it.fqName?.asString() == qualifiedName }
-    ?: findLocalFunction(project, qualifiedName, simpleName)
-}
+): KtNamedDeclaration? = findDeclarations(project, qualifiedName, simpleName).firstOrNull()
 
-/**
- * Local functions are not indexed. The compiler names one after its enclosing declaration, so find
- * that declaration and look for the function inside it.
- */
-private fun findLocalFunction(
+private fun findDeclarations(
   project: Project,
   qualifiedName: String,
   simpleName: String,
-): KtNamedFunction? {
-  val containerName = qualifiedName.substringBeforeLast(".$simpleName", "")
-  if (containerName.isEmpty()) return null
-  val container = findDeclaration(project, containerName, containerName.substringAfterLast("."))
-    ?: return null
-  return PsiTreeUtil.findChildrenOfType(container, KtNamedFunction::class.java)
-    .firstOrNull { it.isLocal && it.name == simpleName }
+): Sequence<KtNamedDeclaration> {
+  val scope = GlobalSearchScope.projectScope(project)
+  return sequence {
+    yieldAll(KotlinTopLevelFunctionFqnNameIndex.get(qualifiedName, project, scope))
+    yieldAll(KotlinTopLevelPropertyFqnNameIndex.get(qualifiedName, project, scope))
+    // Members of a class or object, such as a composable declared inside an Activity.
+    yieldAll(
+      KotlinFunctionShortNameIndex.get(simpleName, project, scope)
+        .filter { it.fqName?.asString() == qualifiedName },
+    )
+    yieldAll(
+      KotlinPropertyShortNameIndex.get(simpleName, project, scope)
+        .filter { it.fqName?.asString() == qualifiedName },
+    )
+    yieldAll(findLocalFunctions(project, qualifiedName, simpleName))
+  }
 }
+
+/**
+ * Local functions are not indexed. The compiler names one after its enclosing declaration, so
+ * look inside every declaration with that name (it may be overloaded) for a function declared
+ * directly in it, not in a nested function, class or lambda.
+ */
+private fun findLocalFunctions(
+  project: Project,
+  qualifiedName: String,
+  simpleName: String,
+): Sequence<KtNamedFunction> {
+  // A property getter is recorded as <get-name>.
+  val containerName = qualifiedName.substringBeforeLast(".$simpleName", "")
+    .replace(getterName, "$1")
+  if (containerName.isEmpty()) return emptySequence()
+  return findDeclarations(project, containerName, containerName.substringAfterLast("."))
+    .flatMap { container ->
+      PsiTreeUtil.findChildrenOfType(container, KtNamedFunction::class.java)
+        .filter { it.isLocal && it.name == simpleName && it.enclosingDeclaration() == container }
+    }
+}
+
+private val getterName = Regex("<get-([^>]+)>")
+
+private fun KtNamedFunction.enclosingDeclaration(): KtElement? = PsiTreeUtil.getParentOfType(
+  this,
+  KtNamedFunction::class.java,
+  KtProperty::class.java,
+  KtClassOrObject::class.java,
+  KtFunctionLiteral::class.java,
+)

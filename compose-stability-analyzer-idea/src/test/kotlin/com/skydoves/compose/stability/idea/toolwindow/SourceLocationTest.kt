@@ -50,6 +50,25 @@ class SourceLocationTest : BasePlatformTestCase() {
       fun Host() {
         fun LocalContent() {}
       }
+
+      fun Card(a: Int) {}
+
+      fun Card(a: String) {
+        fun Body() {}
+      }
+
+      fun Screen() {
+        fun Helper() {
+          fun Row() {}
+        }
+        fun Row() {}
+      }
+
+      val content: Int
+        get() {
+          fun Inner() {}
+          return 0
+        }
       """.trimIndent(),
     )
   }
@@ -69,6 +88,18 @@ class SourceLocationTest : BasePlatformTestCase() {
 
   fun testLocalFunction() =
     assertLocation("ru.example.Host.LocalContent", "LocalContent", line = 20)
+
+  fun testLocalFunctionInAnOverloadedHost() =
+    assertLocation("ru.example.Card.Body", "Body", line = 26)
+
+  fun testLocalFunctionSkipsNestedScopes() =
+    assertLocation("ru.example.Screen.Row", "Row", line = 33)
+
+  fun testLocalFunctionOfALocalFunction() =
+    assertLocation("ru.example.Screen.Helper.Row", "Row", line = 31)
+
+  fun testLocalFunctionInAGetter() =
+    assertLocation("ru.example.<get-content>.Inner", "Inner", line = 38)
 
   fun testUnknownDeclaration() {
     assertNull(findSourceLocation(project, "ru.example.SingleActivity.Missing", "Missing"))
