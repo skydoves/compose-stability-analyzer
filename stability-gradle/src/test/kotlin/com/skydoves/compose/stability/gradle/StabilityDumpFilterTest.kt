@@ -165,6 +165,64 @@ class StabilityDumpFilterTest {
   }
 
   @Test
+  fun testFilter_dropsValueReturningComposableWithoutUnstableParameter() {
+    // Issue #205: returning a value makes a composable non-restartable and non-skippable no matter
+    // how stable its parameters are, so with none unstable it is not a stability issue.
+    val borderColor = entry(
+      "com.example.borderColor",
+      skippable = false,
+      restartable = false,
+      params = listOf(ParameterInfo("enabled", "kotlin.Boolean", "STABLE")),
+      returnType = "androidx.compose.ui.graphics.Color",
+    )
+    val parameterless = entry(
+      "com.example.rememberState",
+      skippable = false,
+      restartable = false,
+      returnType = "com.example.State",
+    )
+    val configured = entry(
+      "com.example.rememberModel",
+      skippable = false,
+      restartable = false,
+      params = listOf(ParameterInfo("model", "com.example.Model", "UNSTABLE")),
+      returnType = "com.example.State",
+    )
+
+    assertFalse(borderColor.isStabilityIssue(emptyList()))
+    assertFalse(parameterless.isStabilityIssue(emptyList()))
+    assertFalse(configured.isStabilityIssue(listOf(FqNameMatcher("com.example.Model"))))
+  }
+
+  @Test
+  fun testFilter_keepsValueReturningComposableWithUnstableParameter() {
+    val entry = entry(
+      "com.example.rememberModel",
+      skippable = false,
+      restartable = false,
+      params = listOf(ParameterInfo("model", "com.example.Model", "UNSTABLE")),
+      returnType = "com.example.State",
+    )
+
+    assertTrue(entry.isStabilityIssue(emptyList()))
+  }
+
+  @Test
+  fun testFilter_treatsBothUnitSpellingsAsUnit() {
+    // A Unit composable that is not restartable (inline, @NonRestartableComposable) stays an issue
+    // whichever way the parser spelled its return type.
+    listOf("kotlin.Unit", "Unit").forEach { returnType ->
+      val entry = entry(
+        "com.example.NonRestartable",
+        skippable = false,
+        restartable = false,
+        returnType = returnType,
+      )
+      assertTrue(entry.isStabilityIssue(emptyList()), returnType)
+    }
+  }
+
+  @Test
   fun testCheck_unstableOnlyBaselineComparesCleanWithoutIgnoreNonRegressiveChanges() {
     // Issue #223: `unstableOnly` alone. The check has to skip what the dump left out, otherwise
     // every stable composable reads as new and re-dumping drops it again.
@@ -313,12 +371,13 @@ class StabilityDumpFilterTest {
     skippable: Boolean = true,
     restartable: Boolean = true,
     params: List<ParameterInfo> = emptyList(),
+    returnType: String = "kotlin.Unit",
   ): StabilityEntry = StabilityEntry(
     qualifiedName = qualifiedName,
     simpleName = qualifiedName.substringAfterLast("."),
     visibility = "public",
     parameters = params,
-    returnType = "kotlin.Unit",
+    returnType = returnType,
     skippable = skippable,
     restartable = restartable,
   )

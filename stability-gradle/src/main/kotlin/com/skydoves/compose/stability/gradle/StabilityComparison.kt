@@ -193,7 +193,9 @@ private fun StabilityEntry.isStable(forceStableTypes: List<FqNameMatcher>): Bool
 /**
  * Whether the entry is a stability issue worth recording in an `unstableOnly` baseline: it either
  * introduces an unstable parameter, or the compiler could not make it skippable or restartable
- * (issue #128).
+ * (issue #128). A composable that returns a value is the exception to the second half: it never
+ * gets a restart group, so it is neither restartable nor skippable however stable its parameters
+ * are, and with none unstable there is nothing to fix (issue #205).
  *
  * `stabilityDump` applies it to entries the stability configuration already resolved, and
  * `compareStability` applies it to the raw compiler entries. Skippability goes through [isStable]
@@ -201,7 +203,12 @@ private fun StabilityEntry.isStable(forceStableTypes: List<FqNameMatcher>): Bool
  * rescues: otherwise the dump drops it and the check reports it as new.
  */
 internal fun StabilityEntry.isStabilityIssue(forceStableTypes: List<FqNameMatcher>): Boolean =
-  hasUnstableParameter(forceStableTypes) || !isStable(forceStableTypes) || !restartable
+  hasUnstableParameter(forceStableTypes) ||
+    (!returnsValue() && (!isStable(forceStableTypes) || !restartable))
+
+// The JSON parsers fall back to "Unit" when the compiler output has no return type.
+private fun StabilityEntry.returnsValue(): Boolean =
+  returnType != "kotlin.Unit" && returnType != "Unit"
 
 /**
  * Whether the composable has at least one unstable parameter, i.e. it introduces instability. This
