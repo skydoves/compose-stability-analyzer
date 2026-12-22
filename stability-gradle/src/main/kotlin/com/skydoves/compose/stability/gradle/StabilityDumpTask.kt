@@ -143,7 +143,12 @@ public abstract class StabilityDumpTask : DefaultTask() {
     }
     // An unstableOnly baseline with nothing in it is still a baseline: without the file the check
     // skips the module as never dumped, and a later regression in it is never reported.
-    writeStabilityFile(outputFile, finalEntries, keepEmpty = unstableOnly.get() && resolved.isNotEmpty())
+    writeStabilityFile(
+      outputFile,
+      finalEntries,
+      keepEmpty =
+      unstableOnly.get() && resolved.isNotEmpty(),
+    )
 
     logger.lifecycle("Stability file written to: ${outputFile.absolutePath}")
   }

@@ -242,7 +242,8 @@ class StabilityDumpFilterTest {
 
   @Test
   fun testKeys_overloadsByParameterNamesAndEverythingElseByName() {
-    val first = entry("com.example.Test", params = listOf(ParameterInfo("a", "kotlin.Int", "STABLE")))
+    val first =
+      entry("com.example.Test", params = listOf(ParameterInfo("a", "kotlin.Int", "STABLE")))
     val second = entry(
       "com.example.Test",
       params = listOf(ParameterInfo("b", "kotlin.String", "STABLE")),
@@ -255,7 +256,10 @@ class StabilityDumpFilterTest {
       reference = listOf(second, single).map { it.signature() to it },
     )
 
-    assertEquals(setOf("com.example.Test(a)", "com.example.Test(b)", "com.example.Single"), current.keys)
+    assertEquals(
+      setOf("com.example.Test(a)", "com.example.Test(b)", "com.example.Single"),
+      current.keys,
+    )
     assertEquals(setOf("com.example.Test(b)", "com.example.Single"), reference.keys)
   }
 
@@ -276,7 +280,10 @@ class StabilityDumpFilterTest {
     )
 
     assertEquals(
-      setOf("com.example.Text(text: kotlin.String)", "com.example.Text(text: com.example.AnnotatedString)"),
+      setOf(
+        "com.example.Text(text: kotlin.String)",
+        "com.example.Text(text: com.example.AnnotatedString)",
+      ),
       current.keys,
     )
   }
