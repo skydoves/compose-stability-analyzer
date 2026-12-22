@@ -27,7 +27,7 @@ kotlin {
 }
 
 group = "com.github.skydoves"
-version = "0.15.0"
+version = "0.16.0"
 
 repositories {
   mavenLocal()
@@ -39,7 +39,7 @@ repositories {
 }
 
 dependencies {
-  implementation("com.github.skydoves:compose-stability-runtime-jvm:0.15.0")
+  implementation("com.github.skydoves:compose-stability-runtime-jvm:0.16.0")
 
   intellijPlatform {
     intellijIdeaCommunity("2025.2")
@@ -80,6 +80,12 @@ intellijPlatform {
             </ul>
         """.trimIndent()
     changeNotes = """
+            <b>0.16.0</b>
+            <ul>
+                <li><b>No more "'psi.File' is requested on EDT" errors on 2026.3</b> - "Analyze Compose Stability" now updates its menu entry in the background.</li>
+                <li><b>The Stability Explorer places composables declared inside classes, objects and functions correctly</b> - they no longer appear under a package named after their class, and member properties and local composables are no longer listed as Unknown.kt.</li>
+                <li><b>Updated to Kotlin 2.5.0.</b></li>
+            </ul>
             <b>0.15.0</b>
             <ul>
                 <li><b>The plugin loads again on 2024.2, 2024.3 and 2025.1</b> - 0.14.0 bound directly to a KaSession.withNullability overload those IDEs do not bundle, so it failed to load. It is now resolved reflectively, and the build gained a gate that fails on new binary compatibility problems.</li>

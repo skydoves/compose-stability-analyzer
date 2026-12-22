@@ -27,7 +27,7 @@ settings:
   kotlin:
     # Kotlin Toolchain defaults to its own bundled Kotlin version. Pin it to the version this
     # analyzer release is built against, or the compiler plugin may fail to load. See below.
-    version: 2.4.20
+    version: 2.5.0
     compilerPlugins:
       - id: com.skydoves.compose.stability.compiler
         dependency: com.github.skydoves:compose-stability-compiler:$version
@@ -50,7 +50,7 @@ the compiler plugin registers, and a wrong value means the plugin is silently ne
 
 Kotlin Toolchain ships its own default Kotlin version, and it is not necessarily the one this
 analyzer is built against. At the time of writing the CLI defaults to Kotlin **2.4.10** while
-analyzer 0.15.0 requires **2.4.20**.
+analyzer 0.16.0 requires **2.5.0**.
 
 A Kotlin compiler plugin is compiled against unstable compiler internals, so a mismatch can fail
 the build or misbehave. Set it explicitly:
@@ -58,7 +58,7 @@ the build or misbehave. Set it explicitly:
 ```yaml
 settings:
   kotlin:
-    version: 2.4.20
+    version: 2.5.0
 ```
 
 Look up the right pair in the [Kotlin Version Map](../version-map.md). Note that
