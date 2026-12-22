@@ -97,6 +97,13 @@ public abstract class StabilityCheckTask : DefaultTask() {
   @get:Input
   public abstract val allowMissingBaseline: Property<Boolean>
 
+  /**
+   * Mirrors `stabilityValidation.unstableOnly`: the baseline only records composables with a
+   * stability issue, so the check must not report the others as new.
+   */
+  @get:Input
+  public abstract val unstableOnly: Property<Boolean>
+
   @get:InputFiles
   @get:Optional
   @get:PathSensitive(PathSensitivity.RELATIVE)
@@ -105,6 +112,7 @@ public abstract class StabilityCheckTask : DefaultTask() {
   init {
     group = "verification"
     description = "Check composable stability against reference file"
+    unstableOnly.convention(false)
   }
 
   @TaskAction
@@ -152,9 +160,12 @@ public abstract class StabilityCheckTask : DefaultTask() {
       return
     }
 
-    val currentStability = parseStabilityFromCompiler(inputFile)
-      .filterIgnored(ignoredPackages.get(), ignoredClasses.get())
-    val referenceStability = parseStabilityFile(referenceFile)
+    val (currentStability, referenceStability) = keyForComparison(
+      current = parseStabilityFromCompiler(inputFile)
+        .filterIgnored(ignoredPackages.get(), ignoredClasses.get())
+        .map { it.signature() to it },
+      reference = parseStabilityFile(referenceFile),
+    )
 
     val stabilityConfigurationMatchers = stabilityConfigurationFiles.getOrElse(emptyList())
       .flatMap { configRegularFile ->
@@ -167,6 +178,7 @@ public abstract class StabilityCheckTask : DefaultTask() {
         referenceStability,
         ignoreNonRegressiveChanges.get(),
         stabilityConfigurationMatchers,
+        unstableOnly.get(),
       )
 
     if (differences.isNotEmpty()) {
@@ -197,9 +209,9 @@ public abstract class StabilityCheckTask : DefaultTask() {
     }
   }
 
-  private fun parseStabilityFromCompiler(file: java.io.File): Map<String, StabilityEntry> {
+  private fun parseStabilityFromCompiler(file: java.io.File): List<StabilityEntry> {
     val content = file.readText()
-    val entries = mutableMapOf<String, StabilityEntry>()
+    val entries = mutableListOf<StabilityEntry>()
 
     val composablesStart = content.indexOf("\"composables\": [")
     if (composablesStart == -1) return entries
@@ -218,7 +230,7 @@ public abstract class StabilityCheckTask : DefaultTask() {
       val entry = parseComposableObject(obj)
       // Filter out compiler-generated anonymous composables
       if (entry != null && !entry.qualifiedName.contains("<anonymous>")) {
-        entries[entry.qualifiedName] = entry
+        entries.add(entry)
       }
 
       pos = objEnd + 1
@@ -354,13 +366,15 @@ public abstract class StabilityCheckTask : DefaultTask() {
     .replace("\\r", "\r")
     .replace("\\t", "\t")
 
-  private fun parseStabilityFile(file: java.io.File?): Map<String, StabilityEntry> {
+  /** Baseline entries, each paired with its signature line minus visibility and return type. */
+  private fun parseStabilityFile(file: java.io.File?): List<Pair<String, StabilityEntry>> {
     if (file?.exists() != true) {
-      return emptyMap()
+      return emptyList()
     }
 
-    val entries = mutableMapOf<String, StabilityEntry>()
+    val entries = mutableListOf<Pair<String, StabilityEntry>>()
 
+    var currentSignature = ""
     var currentQualifiedName: String? = null
     var currentSimpleName: String? = null
     var currentVisibility: String? = null
@@ -378,7 +392,7 @@ public abstract class StabilityCheckTask : DefaultTask() {
           if (currentQualifiedName != null && currentSimpleName != null) {
             val qn = currentQualifiedName!!
             val sn = currentSimpleName!!
-            entries[qn] = StabilityEntry(
+            entries += currentSignature to StabilityEntry(
               qualifiedName = qn,
               simpleName = sn,
               visibility = currentVisibility ?: "public",
@@ -398,6 +412,7 @@ public abstract class StabilityCheckTask : DefaultTask() {
           currentVisibility = line.substringBefore(" fun ").trim()
           val signature = line.substringAfter(" fun ").trim()
           val qn = signature.substringBefore("(")
+          currentSignature = signature.substringBeforeLast("): ") + ")"
           currentQualifiedName = qn
           currentSimpleName = qn.substringAfterLast(".")
 
@@ -455,7 +470,7 @@ public abstract class StabilityCheckTask : DefaultTask() {
         line.isBlank() && currentQualifiedName != null -> {
           // End of function entry - save it
           val qn = currentQualifiedName!!
-          entries[qn] = StabilityEntry(
+          entries += currentSignature to StabilityEntry(
             qualifiedName = qn,
             simpleName = currentSimpleName ?: "",
             visibility = currentVisibility ?: "public",
@@ -477,7 +492,7 @@ public abstract class StabilityCheckTask : DefaultTask() {
     if (currentQualifiedName != null && currentSimpleName != null) {
       val qn = currentQualifiedName!!
       val sn = currentSimpleName!!
-      entries[qn] = StabilityEntry(
+      entries += currentSignature to StabilityEntry(
         qualifiedName = qn,
         simpleName = sn,
         visibility = currentVisibility ?: "public",
@@ -491,12 +506,12 @@ public abstract class StabilityCheckTask : DefaultTask() {
     return entries
   }
 
-  private fun Map<String, StabilityEntry>.filterIgnored(
+  private fun List<StabilityEntry>.filterIgnored(
     ignoredPackages: List<String>,
     ignoredClasses: List<String>,
-  ): Map<String, StabilityEntry> {
+  ): List<StabilityEntry> {
     if (ignoredPackages.isEmpty() && ignoredClasses.isEmpty()) return this
-    return filterValues { entry ->
+    return filter { entry ->
       val packageName = entry.qualifiedName.substringBeforeLast('.', "")
       val className = entry.qualifiedName.substringAfterLast('.')
       !ignoredPackages.any { packageName.startsWith(it) } &&

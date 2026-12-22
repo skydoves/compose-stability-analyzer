@@ -90,12 +90,11 @@ public abstract class StabilityDumpTask : DefaultTask() {
   public abstract val unstableOnly: Property<Boolean>
 
   /**
-   * Mirrors `stabilityValidation.ignoreNonRegressiveChanges` so the dump can warn when
-   * [unstableOnly] drops entries that `stabilityCheck` would then report as new composables.
-   *
-   * `@Internal`, not `@Input`: it only decides whether a warning is printed and cannot change the
-   * baseline this task writes, so it must not make the task out of date.
+   * No longer read. It only fed a warning that [unstableOnly] needed `ignoreNonRegressiveChanges`,
+   * which stopped being true once `stabilityCheck` applied the same filter (issue #223). Kept so
+   * builds that configure it keep compiling.
    */
+  @Deprecated("No longer used. unstableOnly baselines compare clean without it.")
   @get:Internal
   public abstract val ignoreNonRegressiveChanges: Property<Boolean>
 
@@ -142,12 +141,14 @@ public abstract class StabilityDumpTask : DefaultTask() {
     } else {
       resolved
     }
-    writeStabilityFile(outputFile, finalEntries)
-
-    unstableOnlyWarning(
-      droppedCount = resolved.size - finalEntries.size,
-      ignoreNonRegressiveChanges = ignoreNonRegressiveChanges.getOrElse(false),
-    )?.let { logger.warn(it) }
+    // An unstableOnly baseline with nothing in it is still a baseline: without the file the check
+    // skips the module as never dumped, and a later regression in it is never reported.
+    writeStabilityFile(
+      outputFile,
+      finalEntries,
+      keepEmpty =
+      unstableOnly.get() && resolved.isNotEmpty(),
+    )
 
     logger.lifecycle("Stability file written to: ${outputFile.absolutePath}")
   }
@@ -349,8 +350,12 @@ public abstract class StabilityDumpTask : DefaultTask() {
     }
   }
 
-  private fun writeStabilityFile(file: java.io.File, entries: List<StabilityEntry>) {
-    if (entries.isEmpty()) {
+  private fun writeStabilityFile(
+    file: java.io.File,
+    entries: List<StabilityEntry>,
+    keepEmpty: Boolean,
+  ) {
+    if (entries.isEmpty() && !keepEmpty) {
       if (file.exists()) {
         file.delete()
         logger.lifecycle("No composables found - removed ${file.name}")
@@ -368,9 +373,7 @@ public abstract class StabilityDumpTask : DefaultTask() {
 
       entries.sortedBy { it.qualifiedName }.forEach { entry ->
         writer.write("@Composable\n")
-        writer.write("${entry.visibility} fun ${entry.qualifiedName}(")
-        writer.write(entry.parameters.joinToString(", ") { "${it.name}: ${it.type}" })
-        writer.write("): ${entry.returnType}\n")
+        writer.write("${entry.visibility} fun ${entry.signature()}: ${entry.returnType}\n")
         writer.write("  skippable: ${entry.skippable}\n")
         writer.write("  restartable: ${entry.restartable}\n")
         writer.write("  params:\n")
@@ -399,6 +402,13 @@ internal data class StabilityEntry(
   val skippable: Boolean,
   val restartable: Boolean,
 )
+
+/**
+ * The qualified name with its parameter list, as the baseline's signature line spells it. Unlike the
+ * qualified name alone it tells overloads apart.
+ */
+internal fun StabilityEntry.signature(): String =
+  "$qualifiedName(${parameters.joinToString(", ") { "${it.name}: ${it.type}" }})"
 
 /**
  * Represents a parameter's stability information.

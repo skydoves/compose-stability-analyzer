@@ -296,9 +296,8 @@ public abstract class StabilityValidationConfig @Inject constructor(
    * restartable. This reduces baseline file size in large projects and lets you focus on fixing
    * stability issues.
    *
-   * Pair this with [ignoreNonRegressiveChanges]. The entries dropped here are absent from the
-   * baseline, and without that option `stabilityCheck` reports every composable missing from the
-   * baseline as a new one.
+   * `stabilityCheck` applies the same filter, so a composable without a stability issue is not
+   * reported as new just because the baseline left it out.
    *
    * Default: false
    */
