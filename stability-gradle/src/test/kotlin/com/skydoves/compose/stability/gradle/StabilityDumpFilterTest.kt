@@ -241,7 +241,7 @@ class StabilityDumpFilterTest {
   }
 
   @Test
-  fun testKeys_overloadsBySignatureAndEverythingElseByName() {
+  fun testKeys_overloadsByParameterNamesAndEverythingElseByName() {
     val first = entry("com.example.Test", params = listOf(ParameterInfo("a", "kotlin.Int", "STABLE")))
     val second = entry(
       "com.example.Test",
@@ -255,11 +255,50 @@ class StabilityDumpFilterTest {
       reference = listOf(second, single).map { it.signature() to it },
     )
 
+    assertEquals(setOf("com.example.Test(a)", "com.example.Test(b)", "com.example.Single"), current.keys)
+    assertEquals(setOf("com.example.Test(b)", "com.example.Single"), reference.keys)
+  }
+
+  @Test
+  fun testKeys_overloadsThatDifferOnlyInTypesUseTheSignature() {
+    val string = entry(
+      "com.example.Text",
+      params = listOf(ParameterInfo("text", "kotlin.String", "STABLE")),
+    )
+    val annotated = entry(
+      "com.example.Text",
+      params = listOf(ParameterInfo("text", "com.example.AnnotatedString", "STABLE")),
+    )
+
+    val (current, _) = keyForComparison(
+      current = listOf(string, annotated).map { it.signature() to it },
+      reference = emptyList(),
+    )
+
     assertEquals(
-      setOf("com.example.Test(a: kotlin.Int)", "com.example.Test(b: kotlin.String)", "com.example.Single"),
+      setOf("com.example.Text(text: kotlin.String)", "com.example.Text(text: com.example.AnnotatedString)"),
       current.keys,
     )
-    assertEquals(setOf("com.example.Test(b: kotlin.String)", "com.example.Single"), reference.keys)
+  }
+
+  @Test
+  fun testKeys_overloadsSurviveATypeRenderingChange() {
+    // The same overloads compiled with Compose lowering first render Modifier as Modifier?.
+    val before = listOf(
+      entry("com.example.Row", params = listOf(ParameterInfo("modifier", "Modifier", "STABLE"))),
+      entry("com.example.Row", params = listOf(ParameterInfo("text", "kotlin.String", "STABLE"))),
+    )
+    val after = listOf(
+      entry("com.example.Row", params = listOf(ParameterInfo("modifier", "Modifier?", "STABLE"))),
+      entry("com.example.Row", params = listOf(ParameterInfo("text", "kotlin.String", "STABLE"))),
+    )
+
+    val (current, reference) = keyForComparison(
+      current = after.map { it.signature() to it },
+      reference = before.map { it.signature() to it },
+    )
+
+    assertEquals(emptyList(), compareStability(current, reference))
   }
 
   private fun entry(

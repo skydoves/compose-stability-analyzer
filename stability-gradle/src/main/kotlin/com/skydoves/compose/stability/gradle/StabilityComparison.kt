@@ -16,28 +16,41 @@
 package com.skydoves.compose.stability.gradle
 
 /**
- * Keys both sides for [compareStability]. A composable is keyed by its qualified name, unless that
- * name is overloaded on either side; then every entry with it is keyed by its signature, so each
- * overload is compared with its own baseline entry.
+ * Keys both sides for [compareStability]. A composable is keyed by its qualified name. When that
+ * name is overloaded on either side, its entries are keyed by name and parameter names instead,
+ * and only overloads that differ in parameter types alone fall back to the full signature.
  *
  * Keyed by name alone, overloads overwrote each other: only the last one was ever compared, and an
  * `unstableOnly` baseline that kept a different overload than the last could not compare clean
- * against its own code. Other composables keep the name key, so a changed parameter list is still
- * reported as a change to the same composable.
+ * against its own code. Parameter names come before types because rendered types are not stable
+ * across toolchains (the plugin order alone rewrites `Modifier` as `Modifier?`), and a type change
+ * would otherwise read as one overload removed and another added.
  */
 internal fun keyForComparison(
   current: List<Pair<String, StabilityEntry>>,
   reference: List<Pair<String, StabilityEntry>>,
 ): Pair<Map<String, StabilityEntry>, Map<String, StabilityEntry>> {
-  val overloaded = current.overloadedNames() + reference.overloadedNames()
+  val overloaded = current.duplicateKeys { it.qualifiedName } +
+    reference.duplicateKeys { it.qualifiedName }
+  val sameParameterNames = current.duplicateKeys { it.parameterNames() } +
+    reference.duplicateKeys { it.parameterNames() }
   fun List<Pair<String, StabilityEntry>>.keyed() = associate { (signature, entry) ->
-    (if (entry.qualifiedName in overloaded) signature else entry.qualifiedName) to entry
+    val key = when {
+      entry.qualifiedName !in overloaded -> entry.qualifiedName
+      entry.parameterNames() !in sameParameterNames -> entry.parameterNames()
+      else -> signature
+    }
+    key to entry
   }
   return current.keyed() to reference.keyed()
 }
 
-private fun List<Pair<String, StabilityEntry>>.overloadedNames(): Set<String> =
-  groupingBy { it.second.qualifiedName }.eachCount().filterValues { it > 1 }.keys
+private fun StabilityEntry.parameterNames(): String =
+  "$qualifiedName(${parameters.joinToString(", ") { it.name }})"
+
+private fun List<Pair<String, StabilityEntry>>.duplicateKeys(
+  key: (StabilityEntry) -> String,
+): Set<String> = groupingBy { key(it.second) }.eachCount().filterValues { it > 1 }.keys
 
 internal fun compareStability(
   current: Map<String, StabilityEntry>,
