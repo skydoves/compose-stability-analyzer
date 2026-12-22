@@ -41,9 +41,13 @@ class PluginOrderTest {
     )
     compilations.forEach { task ->
       assertEquals(
-        listOf("-Xcompiler-plugin-order=com.skydoves.compose.stability.compiler>" +
-          "androidx.compose.compiler.plugins.kotlin"),
-        task.compilerOptions.freeCompilerArgs.get().filter { it.startsWith("-Xcompiler-plugin-order") },
+        listOf(
+          "-Xcompiler-plugin-order=com.skydoves.compose.stability.compiler>" +
+            "androidx.compose.compiler.plugins.kotlin",
+        ),
+        task.compilerOptions.freeCompilerArgs.get().filter {
+          it.startsWith("-Xcompiler-plugin-order")
+        },
         task.name,
       )
     }
