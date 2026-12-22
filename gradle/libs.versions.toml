@@ -1,6 +1,8 @@
 [versions]
 junit = "4.13.2"
-kotlin = "2.4.20"
+kotlin = "2.5.0"
+# Compiles stability-gradle only; see stability-gradle/build.gradle.kts.
+kotlinGradlePluginCompiler = "2.4.20"
 dokka = "2.2.0"
 devkit = "0.1.0"
 jvmTarget = "17"

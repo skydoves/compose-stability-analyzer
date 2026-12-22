@@ -30,7 +30,9 @@ kotlin {
   iosArm64()
   iosSimulatorArm64()
 
-  macosX64()
+  // No macosX64: Kotlin 2.5.0 removed it (https://kotl.in/native-targets-tiers), so the build
+  // fails if it is declared. A consumer must use this library's Kotlin version, so none can
+  // target it either.
   macosArm64()
 
   linuxX64()
@@ -71,7 +73,6 @@ kotlin {
               withIosSimulatorArm64()
             }
             group("macos") {
-              withMacosX64()
               withMacosArm64()
             }
           }

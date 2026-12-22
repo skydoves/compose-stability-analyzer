@@ -345,7 +345,7 @@ The compiler plugin runs on every Kotlin compilation in your module, and the run
 | Android | `androidTarget` |
 | JVM | `jvm` |
 | iOS | `iosX64`, `iosArm64`, `iosSimulatorArm64` |
-| macOS | `macosX64`, `macosArm64` |
+| macOS | `macosArm64` (`macosX64` up to 0.15.0, since Kotlin 2.5.0 removed it) |
 | Linux | `linuxX64`, `linuxArm64` (since 0.12.0) |
 | Windows | `mingwX64` (since 0.12.0) |
 | Web | `js` (browser and Node.js), `wasmJs` |

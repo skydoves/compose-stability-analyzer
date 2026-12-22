@@ -13,6 +13,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import org.jetbrains.kotlin.buildtools.api.ExperimentalBuildToolsApi
+import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
 plugins {
@@ -28,6 +30,13 @@ version = project.property("VERSION_NAME") as String
 
 kotlin {
   explicitApi()
+  // Compiled by Kotlin 2.4.20, not the 2.5.0 the rest of the build uses. 2.5.0 dropped language
+  // version 2.0, and the 2.2 metadata it writes cannot be read by the Kotlin 2.0.21 that Gradle
+  // 8.14 embeds, so a buildSrc or build-logic plugin referencing these types would stop compiling
+  // there. 2.4.20 still targets 2.0 and reads the 2.5.0 Kotlin Gradle Plugin API it compiles
+  // against. Remove once Gradle 9 is the minimum.
+  @OptIn(ExperimentalKotlinGradlePluginApi::class, ExperimentalBuildToolsApi::class)
+  compilerVersion.set(libs.versions.kotlinGradlePluginCompiler)
 }
 
 pluginDevKit {
