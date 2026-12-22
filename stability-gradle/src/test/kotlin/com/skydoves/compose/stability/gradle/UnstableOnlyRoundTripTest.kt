@@ -126,6 +126,26 @@ class UnstableOnlyRoundTripTest {
   }
 
   @Test
+  fun valueReturningComposableWithStableParametersStaysOutOfTheBaseline() {
+    // The example from issue #205.
+    val project = project()
+    writeCompilerOutput(
+      project,
+      composable(
+        "com.example.borderColor",
+        param("enabled", "kotlin.Boolean", "STABLE"),
+        returnType = "androidx.compose.ui.graphics.Color",
+      ),
+      composable("com.example.Card", param("user", "com.example.User", "UNSTABLE")),
+    )
+
+    dump(project)
+    assertEquals(listOf("com.example.Card("), baselineSignatures(project))
+
+    check(project)
+  }
+
+  @Test
   fun checkStillFailsWhenAStableComposableBecomesUnstable() {
     val project = project()
     writeCompilerOutput(
@@ -185,17 +205,25 @@ class UnstableOnlyRoundTripTest {
     )
   }
 
-  private fun composable(qualifiedName: String, vararg params: String): String = """
-    {
-      "qualifiedName": "$qualifiedName",
-      "simpleName": "${qualifiedName.substringAfterLast(".")}",
-      "visibility": "public",
-      "skippable": true,
-      "restartable": true,
-      "returnType": "kotlin.Unit",
-      "parameters": [${params.joinToString(",")}]
-    }
-  """.trimIndent()
+  private fun composable(
+    qualifiedName: String,
+    vararg params: String,
+    returnType: String = "kotlin.Unit",
+  ): String {
+    // The compiler never gives a value-returning composable a restart group.
+    val restartable = returnType == "kotlin.Unit"
+    return """
+      {
+        "qualifiedName": "$qualifiedName",
+        "simpleName": "${qualifiedName.substringAfterLast(".")}",
+        "visibility": "public",
+        "skippable": $restartable,
+        "restartable": $restartable,
+        "returnType": "$returnType",
+        "parameters": [${params.joinToString(",")}]
+      }
+    """.trimIndent()
+  }
 
   private fun param(name: String, type: String, stability: String): String =
     """{ "name": "$name", "type": "$type", "stability": "$stability", "reason": "test" }"""
