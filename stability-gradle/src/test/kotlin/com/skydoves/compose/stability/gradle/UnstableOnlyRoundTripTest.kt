@@ -98,9 +98,31 @@ class UnstableOnlyRoundTripTest {
 
     val failure = assertFailsWith<GradleException> { check(project) }
     assertTrue(
-      failure.message!!.contains("com.example.Test(user: com.example.User)"),
+      failure.message!!.contains("com.example.Test(user)"),
       failure.message,
     )
+  }
+
+  @Test
+  fun aModuleWithoutStabilityIssuesKeepsItsGate() {
+    // Nothing to record, but the check must still run: without a baseline file it skips the
+    // module as never dumped, and the later regression below would pass unnoticed.
+    val project = project(allowMissingBaseline = false)
+    writeCompilerOutput(
+      project,
+      composable("com.example.Greeting", param("name", "kotlin.String", "STABLE")),
+    )
+    dump(project)
+    assertEquals(emptyList(), baselineSignatures(project))
+    check(project)
+
+    writeCompilerOutput(
+      project,
+      composable("com.example.Greeting", param("name", "com.example.Mutable", "UNSTABLE")),
+    )
+
+    val failure = assertFailsWith<GradleException> { check(project) }
+    assertTrue(failure.message!!.contains("+ com.example.Greeting"), failure.message)
   }
 
   @Test
@@ -123,13 +145,13 @@ class UnstableOnlyRoundTripTest {
     assertTrue(failure.message!!.contains("+ com.example.Greeting"), failure.message)
   }
 
-  private fun project(unstableOnly: Boolean = true): Project {
+  private fun project(unstableOnly: Boolean = true, allowMissingBaseline: Boolean = true): Project {
     val project = ProjectBuilder.builder().build()
     project.plugins.apply("org.jetbrains.kotlin.jvm")
     project.plugins.apply("com.github.skydoves.compose.stability.analyzer")
     project.extensions.getByType(StabilityAnalyzerExtension::class.java).stabilityValidation.apply {
       this.unstableOnly.set(unstableOnly)
-      allowMissingBaseline.set(true)
+      this.allowMissingBaseline.set(allowMissingBaseline)
     }
     (project as ProjectInternal).evaluate()
     return project

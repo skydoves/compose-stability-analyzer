@@ -141,7 +141,9 @@ public abstract class StabilityDumpTask : DefaultTask() {
     } else {
       resolved
     }
-    writeStabilityFile(outputFile, finalEntries)
+    // An unstableOnly baseline with nothing in it is still a baseline: without the file the check
+    // skips the module as never dumped, and a later regression in it is never reported.
+    writeStabilityFile(outputFile, finalEntries, keepEmpty = unstableOnly.get() && resolved.isNotEmpty())
 
     logger.lifecycle("Stability file written to: ${outputFile.absolutePath}")
   }
@@ -343,8 +345,12 @@ public abstract class StabilityDumpTask : DefaultTask() {
     }
   }
 
-  private fun writeStabilityFile(file: java.io.File, entries: List<StabilityEntry>) {
-    if (entries.isEmpty()) {
+  private fun writeStabilityFile(
+    file: java.io.File,
+    entries: List<StabilityEntry>,
+    keepEmpty: Boolean,
+  ) {
+    if (entries.isEmpty() && !keepEmpty) {
       if (file.exists()) {
         file.delete()
         logger.lifecycle("No composables found - removed ${file.name}")
