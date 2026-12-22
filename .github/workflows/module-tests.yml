@@ -146,6 +146,10 @@ jobs:
         working-directory: compose-stability-analyzer-idea
         run: ../gradlew clean buildPlugin --no-daemon --stacktrace
 
+      - name: Run IDE plugin tests
+        working-directory: compose-stability-analyzer-idea
+        run: ../gradlew test --no-daemon --stacktrace
+
       - name: Verify plugin compatibility
         working-directory: compose-stability-analyzer-idea
         run: ../gradlew verifyPlugin --no-daemon --stacktrace
