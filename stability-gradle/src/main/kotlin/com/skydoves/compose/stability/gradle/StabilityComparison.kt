@@ -15,6 +15,30 @@
  */
 package com.skydoves.compose.stability.gradle
 
+/**
+ * Keys both sides for [compareStability]. A composable is keyed by its qualified name, unless that
+ * name is overloaded on either side; then every entry with it is keyed by its signature, so each
+ * overload is compared with its own baseline entry.
+ *
+ * Keyed by name alone, overloads overwrote each other: only the last one was ever compared, and an
+ * `unstableOnly` baseline that kept a different overload than the last could not compare clean
+ * against its own code. Other composables keep the name key, so a changed parameter list is still
+ * reported as a change to the same composable.
+ */
+internal fun keyForComparison(
+  current: List<Pair<String, StabilityEntry>>,
+  reference: List<Pair<String, StabilityEntry>>,
+): Pair<Map<String, StabilityEntry>, Map<String, StabilityEntry>> {
+  val overloaded = current.overloadedNames() + reference.overloadedNames()
+  fun List<Pair<String, StabilityEntry>>.keyed() = associate { (signature, entry) ->
+    (if (entry.qualifiedName in overloaded) signature else entry.qualifiedName) to entry
+  }
+  return current.keyed() to reference.keyed()
+}
+
+private fun List<Pair<String, StabilityEntry>>.overloadedNames(): Set<String> =
+  groupingBy { it.second.qualifiedName }.eachCount().filterValues { it > 1 }.keys
+
 internal fun compareStability(
   current: Map<String, StabilityEntry>,
   reference: Map<String, StabilityEntry>,

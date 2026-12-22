@@ -25,8 +25,9 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 /**
- * Runs the registered `stabilityDump` and `stabilityCheck` tasks against the same compiler output
- * with `unstableOnly` enabled, so the registrar wiring is covered and not just `compareStability`.
+ * Runs the registered `stabilityDump` and `stabilityCheck` tasks against the same compiler output,
+ * so the registrar wiring and the baseline writer and parser are covered, not just
+ * `compareStability`.
  */
 class UnstableOnlyRoundTripTest {
 
@@ -51,6 +52,58 @@ class UnstableOnlyRoundTripTest {
   }
 
   @Test
+  fun overloadsWithMixedStabilityCompareClean() {
+    // The baseline keeps only the unstable overload. Keyed by name, the check compared it with
+    // whichever overload came last and reported a parameter count change it could never accept.
+    val project = project()
+    writeCompilerOutput(
+      project,
+      composable("com.example.Test", param("user", "com.example.User", "STABLE")),
+      composable(
+        "com.example.Test",
+        param("holder", "com.example.Holder", "UNSTABLE"),
+        param("name", "kotlin.String", "STABLE"),
+      ),
+      composable(
+        "com.example.Test",
+        param("name", "kotlin.String", "STABLE"),
+        param("size", "kotlin.Float", "STABLE"),
+      ),
+    )
+
+    dump(project)
+    assertEquals(listOf("com.example.Test("), baselineSignatures(project))
+
+    check(project)
+  }
+
+  @Test
+  fun checkComparesEveryOverloadInAFullBaseline() {
+    // Keyed by name, only the last overload was ever compared, so a regression in any other one
+    // passed the check.
+    val project = project(unstableOnly = false)
+    writeCompilerOutput(
+      project,
+      composable("com.example.Test", param("user", "com.example.User", "STABLE")),
+      composable("com.example.Test", param("name", "kotlin.String", "STABLE")),
+    )
+    dump(project)
+    check(project)
+
+    writeCompilerOutput(
+      project,
+      composable("com.example.Test", param("user", "com.example.User", "UNSTABLE")),
+      composable("com.example.Test", param("name", "kotlin.String", "STABLE")),
+    )
+
+    val failure = assertFailsWith<GradleException> { check(project) }
+    assertTrue(
+      failure.message!!.contains("com.example.Test(user: com.example.User)"),
+      failure.message,
+    )
+  }
+
+  @Test
   fun checkStillFailsWhenAStableComposableBecomesUnstable() {
     val project = project()
     writeCompilerOutput(
@@ -70,12 +123,12 @@ class UnstableOnlyRoundTripTest {
     assertTrue(failure.message!!.contains("+ com.example.Greeting"), failure.message)
   }
 
-  private fun project(): Project {
+  private fun project(unstableOnly: Boolean = true): Project {
     val project = ProjectBuilder.builder().build()
     project.plugins.apply("org.jetbrains.kotlin.jvm")
     project.plugins.apply("com.github.skydoves.compose.stability.analyzer")
     project.extensions.getByType(StabilityAnalyzerExtension::class.java).stabilityValidation.apply {
-      unstableOnly.set(true)
+      this.unstableOnly.set(unstableOnly)
       allowMissingBaseline.set(true)
     }
     (project as ProjectInternal).evaluate()

@@ -362,9 +362,7 @@ public abstract class StabilityDumpTask : DefaultTask() {
 
       entries.sortedBy { it.qualifiedName }.forEach { entry ->
         writer.write("@Composable\n")
-        writer.write("${entry.visibility} fun ${entry.qualifiedName}(")
-        writer.write(entry.parameters.joinToString(", ") { "${it.name}: ${it.type}" })
-        writer.write("): ${entry.returnType}\n")
+        writer.write("${entry.visibility} fun ${entry.signature()}: ${entry.returnType}\n")
         writer.write("  skippable: ${entry.skippable}\n")
         writer.write("  restartable: ${entry.restartable}\n")
         writer.write("  params:\n")
@@ -393,6 +391,13 @@ internal data class StabilityEntry(
   val skippable: Boolean,
   val restartable: Boolean,
 )
+
+/**
+ * The qualified name with its parameter list, as the baseline's signature line spells it. Unlike the
+ * qualified name alone it tells overloads apart.
+ */
+internal fun StabilityEntry.signature(): String =
+  "$qualifiedName(${parameters.joinToString(", ") { "${it.name}: ${it.type}" }})"
 
 /**
  * Represents a parameter's stability information.

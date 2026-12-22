@@ -240,6 +240,28 @@ class StabilityDumpFilterTest {
     assertTrue(differences[0] is StabilityDifference.ParameterStabilityChanged)
   }
 
+  @Test
+  fun testKeys_overloadsBySignatureAndEverythingElseByName() {
+    val first = entry("com.example.Test", params = listOf(ParameterInfo("a", "kotlin.Int", "STABLE")))
+    val second = entry(
+      "com.example.Test",
+      params = listOf(ParameterInfo("b", "kotlin.String", "STABLE")),
+    )
+    val single = entry("com.example.Single")
+
+    // Overloaded only on the current side, as when an unstableOnly baseline kept one of them.
+    val (current, reference) = keyForComparison(
+      current = listOf(first, second, single).map { it.signature() to it },
+      reference = listOf(second, single).map { it.signature() to it },
+    )
+
+    assertEquals(
+      setOf("com.example.Test(a: kotlin.Int)", "com.example.Test(b: kotlin.String)", "com.example.Single"),
+      current.keys,
+    )
+    assertEquals(setOf("com.example.Test(b: kotlin.String)", "com.example.Single"), reference.keys)
+  }
+
   private fun entry(
     qualifiedName: String,
     skippable: Boolean = true,
