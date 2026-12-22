@@ -18,20 +18,30 @@ package com.skydoves.compose.stability.idea.toolwindow
 import com.google.gson.Gson
 import com.google.gson.JsonParser
 import com.intellij.openapi.application.ReadAction
+import com.intellij.openapi.diagnostic.ControlFlowException
+import com.intellij.openapi.diagnostic.Logger
 import com.intellij.openapi.module.ModuleManager
+import com.intellij.openapi.project.IndexNotReadyException
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.roots.ModuleRootManager
+import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.search.GlobalSearchScope
+import com.intellij.psi.util.PsiTreeUtil
 import com.skydoves.compose.stability.idea.settings.StabilitySettingsState
 import org.jetbrains.kotlin.idea.stubindex.KotlinFunctionShortNameIndex
+import org.jetbrains.kotlin.idea.stubindex.KotlinPropertyShortNameIndex
 import org.jetbrains.kotlin.idea.stubindex.KotlinTopLevelFunctionFqnNameIndex
 import org.jetbrains.kotlin.idea.stubindex.KotlinTopLevelPropertyFqnNameIndex
+import org.jetbrains.kotlin.psi.KtNamedDeclaration
+import org.jetbrains.kotlin.psi.KtNamedFunction
 import java.io.File
 
 /**
  * Collects all composable functions in the project and analyzes their stability.
  */
 public class ComposableStabilityCollector(private val project: Project) {
+
+  private val log = Logger.getInstance(ComposableStabilityCollector::class.java)
 
   private val settings: StabilitySettingsState
     get() = StabilitySettingsState.getInstance()
@@ -97,22 +107,32 @@ public class ComposableStabilityCollector(private val project: Project) {
               )
             }
 
-            // Try to find the source file and line number
-            val (filePath, fileName, line) =
-              ReadAction.compute<Triple<String, String, Int>, Exception> {
-                findSourceLocation(qualifiedName, simpleName)
+            val location = ReadAction.compute<SourceLocation?, Exception> {
+              try {
+                findSourceLocation(project, qualifiedName, simpleName)
+              } catch (e: IndexNotReadyException) {
+                // Still indexing: shown as Unknown.kt until the next refresh.
+                null
+              } catch (e: Exception) {
+                if (e is ControlFlowException) throw e
+                log.warn("Cannot locate the declaration of $qualifiedName", e)
+                null
               }
+            }
 
-            val packageName = qualifiedName.substringBeforeLast(".$simpleName", "")
+            // For a member composable the FQ name also carries the class, so it is only a fallback
+            // for the package when the declaration cannot be found (issue #67).
+            val packageName = location?.packageName
+              ?: qualifiedName.substringBeforeLast(".$simpleName", "")
 
             composables.add(
               ComposableInfo(
                 functionName = simpleName,
                 moduleName = module.name,
                 packageName = packageName.ifEmpty { "<default>" },
-                fileName = fileName,
-                filePath = filePath,
-                line = line,
+                fileName = location?.fileName ?: "Unknown.kt",
+                filePath = location?.filePath ?: "Unknown",
+                line = location?.line ?: 0,
                 isSkippable = skippable,
                 isRestartable = restartable,
                 isRuntime = !skippable && restartable,
@@ -135,37 +155,62 @@ public class ComposableStabilityCollector(private val project: Project) {
 
     return ComposableStabilityResults(composables, stats)
   }
+}
 
-  /**
-   * Finds the source file location for a composable function via stub indexes —
-   * never by iterating/parsing project files (Issue #168).
-   */
-  private fun findSourceLocation(
-    qualifiedName: String,
-    simpleName: String,
-  ): Triple<String, String, Int> {
-    try {
-      val scope = GlobalSearchScope.projectScope(project)
+/** Where a composable is declared. [packageName] is the package of its file. */
+internal data class SourceLocation(
+  val filePath: String,
+  val fileName: String,
+  val line: Int,
+  val packageName: String,
+)
 
-      val declaration =
-        KotlinTopLevelFunctionFqnNameIndex.get(qualifiedName, project, scope).firstOrNull()
-          ?: KotlinTopLevelPropertyFqnNameIndex.get(qualifiedName, project, scope).firstOrNull()
-          ?: KotlinFunctionShortNameIndex.get(simpleName, project, scope)
-            .firstOrNull { it.fqName?.asString() == qualifiedName }
-          ?: return Triple("Unknown", "Unknown.kt", 0)
+/**
+ * Finds the declaration of a composable recorded by the compiler via stub indexes, never by
+ * iterating or parsing project files (issue #168). Must be called in a read action.
+ */
+internal fun findSourceLocation(
+  project: Project,
+  qualifiedName: String,
+  simpleName: String,
+): SourceLocation? {
+  val declaration = findDeclaration(project, qualifiedName, simpleName) ?: return null
+  val file = declaration.containingKtFile
+  val virtualFile = file.virtualFile ?: return null
+  val line = PsiDocumentManager.getInstance(project).getDocument(file)
+    ?.getLineNumber(declaration.textOffset)?.plus(1) ?: 0
+  return SourceLocation(virtualFile.path, virtualFile.name, line, file.packageFqName.asString())
+}
 
-      val virtualFile = declaration.containingFile?.virtualFile
-        ?: return Triple("Unknown", "Unknown.kt", 0)
-      val line = try {
-        val document = com.intellij.psi.PsiDocumentManager.getInstance(project)
-          .getDocument(declaration.containingFile)
-        document?.getLineNumber(declaration.textOffset)?.plus(1) ?: 0
-      } catch (e: Exception) {
-        0
-      }
-      return Triple(virtualFile.path, virtualFile.name, line)
-    } catch (e: Exception) {
-      return Triple("Unknown", "Unknown.kt", 0)
-    }
-  }
+private fun findDeclaration(
+  project: Project,
+  qualifiedName: String,
+  simpleName: String,
+): KtNamedDeclaration? {
+  val scope = GlobalSearchScope.projectScope(project)
+  return KotlinTopLevelFunctionFqnNameIndex.get(qualifiedName, project, scope).firstOrNull()
+    ?: KotlinTopLevelPropertyFqnNameIndex.get(qualifiedName, project, scope).firstOrNull()
+    // Members of a class or object, such as a composable declared inside an Activity.
+    ?: KotlinFunctionShortNameIndex.get(simpleName, project, scope)
+      .firstOrNull { it.fqName?.asString() == qualifiedName }
+    ?: KotlinPropertyShortNameIndex.get(simpleName, project, scope)
+      .firstOrNull { it.fqName?.asString() == qualifiedName }
+    ?: findLocalFunction(project, qualifiedName, simpleName)
+}
+
+/**
+ * Local functions are not indexed. The compiler names one after its enclosing declaration, so find
+ * that declaration and look for the function inside it.
+ */
+private fun findLocalFunction(
+  project: Project,
+  qualifiedName: String,
+  simpleName: String,
+): KtNamedFunction? {
+  val containerName = qualifiedName.substringBeforeLast(".$simpleName", "")
+  if (containerName.isEmpty()) return null
+  val container = findDeclaration(project, containerName, containerName.substringAfterLast("."))
+    ?: return null
+  return PsiTreeUtil.findChildrenOfType(container, KtNamedFunction::class.java)
+    .firstOrNull { it.isLocal && it.name == simpleName }
 }
