@@ -23,6 +23,7 @@ import org.jetbrains.kotlin.gradle.plugin.FilesSubpluginOption
 import org.jetbrains.kotlin.gradle.plugin.KotlinCompilation
 import org.jetbrains.kotlin.gradle.plugin.SubpluginOption
 import org.jetbrains.kotlin.gradle.tasks.Kotlin2JsCompile
+import org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompileCommon
 import java.io.File
@@ -44,6 +45,12 @@ public class StabilityAnalyzerGradlePlugin : DevKitSupportPlugin(PluginInfo.PLUG
     private const val OPTION_TRACE_ALL_THRESHOLD = "traceAllThreshold"
     private const val OPTION_STRONG_SKIPPING = "strongSkipping"
     private const val OPTION_STABILITY_CONFIGURATION_FILE = "stabilityConfigurationFile"
+
+    private const val COMPOSE_COMPILER_PLUGIN_ID = "androidx.compose.compiler.plugins.kotlin"
+
+    /** Makes the analyzer run before the Compose compiler. See [apply]. */
+    internal const val PLUGIN_ORDER_ARGUMENT =
+      "-Xcompiler-plugin-order=${PluginInfo.PLUGIN_ID}>$COMPOSE_COMPILER_PLUGIN_ID"
 
     /**
      * Builds the compiler plugin options. Extracted from [applyToCompilation] so the choice of
@@ -135,6 +142,15 @@ public class StabilityAnalyzerGradlePlugin : DevKitSupportPlugin(PluginInfo.PLUG
         val stabilityDir = target.layout.buildDirectory.dir("stability/$name")
         outputs.dir(stabilityDir).optional(true)
       }
+    }
+
+    // Run before the Compose compiler. The analysis and the @TraceRecomposition instrumentation are
+    // written against IR as declared; once Compose has lowered it, parameter types read as
+    // Function2<Composer, Int, T> and Modifier?, and every baseline signature changes. Without a
+    // constraint the order follows the plugin classpath, which nothing pins, and the DevKit
+    // migration (#224) flipped it. The compiler ignores the constraint when Compose is absent.
+    target.tasks.withType(KotlinCompilationTask::class.java).configureEach {
+      compilerOptions.freeCompilerArgs.add(PLUGIN_ORDER_ARGUMENT)
     }
 
     // Disable incremental compilation when this project's stability tasks are in the graph
