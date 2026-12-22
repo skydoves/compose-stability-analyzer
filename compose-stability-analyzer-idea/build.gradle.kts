@@ -14,10 +14,10 @@
  * limitations under the License.
  */
 plugins {
-  // Built with Kotlin 2.4.20 to match the main project. The K2 Analysis API helpers take
+  // Built with Kotlin 2.5.0 to match the main project. The K2 Analysis API helpers take
   // KaSession as an extension receiver; the context(KaSession) receivers they used before were
   // removed in Kotlin 2.3.20. This module is built separately from the main project.
-  kotlin("jvm") version "2.4.20"
+  kotlin("jvm") version "2.5.0"
   id("org.jetbrains.intellij.platform") version "2.10.1"
   id("com.diffplug.spotless") version "6.21.0"
 }
